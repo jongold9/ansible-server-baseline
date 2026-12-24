@@ -1,0 +1,11 @@
+---
+# First contact with a fresh server. Run it as the user the provider gave you:
+#   ansible-playbook bootstrap.yml -u root
+- name: Create the admin user
+  hosts: all
+  become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
+  roles:
+    - common

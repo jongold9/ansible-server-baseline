@@ -1,0 +1,6 @@
+---
+monitoring_node_exporter_version: 1.13.1
+# From sha256sums.txt of the release. Change together with the version.
+monitoring_node_exporter_sha256:
+  amd64: 5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477
+  arm64: 96d82b3b261803f89815b325601cbbc58f49cd8265617bfde1527211934bdd48

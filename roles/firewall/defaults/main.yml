@@ -1,0 +1,10 @@
+---
+# Networks that may use SSH. Must include the address you connect from.
+firewall_ssh_networks: []
+# Who may use ports 80 and 443: cloudflare, any or none
+firewall_web_access: cloudflare
+# Monitoring servers that may read node_exporter on port 9100
+firewall_metrics_networks: []
+firewall_cloudflare_url: https://api.cloudflare.com/client/v4/ips
+# New rules are undone after this time unless a fresh connection succeeds.
+firewall_rollback_seconds: 60

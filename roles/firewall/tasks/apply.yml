@@ -1,0 +1,51 @@
+---
+- name: Write the candidate rules
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /run/baseline-firewall-new.nft
+    mode: "0600"
+    validate: nft -c -f %s
+
+- name: Write the rollback rules
+  ansible.builtin.copy:
+    # What is active now. With no table yet, this only removes the new one.
+    content: |
+      table inet baseline
+      delete table inet baseline
+      {{ firewall_active.stdout }}
+    dest: /run/baseline-firewall-old.nft
+    mode: "0600"
+    validate: nft -c -f %s
+
+# A systemd timer, because it must fire even if this connection is gone.
+- name: Schedule the rollback
+  ansible.builtin.command: >-
+    systemd-run --collect --unit=baseline-firewall-rollback --on-active={{ firewall_rollback_seconds }}
+    --timer-property=AccuracySec=1s nft -f /run/baseline-firewall-old.nft
+  changed_when: true
+
+- name: Load the candidate rules
+  ansible.builtin.command: nft -f /run/baseline-firewall-new.nft
+  changed_when: true
+
+# The current connection is already established and proves nothing.
+- name: Drop the current connection
+  ansible.builtin.meta: reset_connection
+
+- name: Log in again
+  ansible.builtin.wait_for_connection:
+    connect_timeout: 5
+    timeout: "{{ (firewall_rollback_seconds | int) // 2 }}"
+
+# Fails if the timer has already fired, so rolled back rules are never saved.
+- name: Cancel the rollback
+  ansible.builtin.systemd_service:
+    name: baseline-firewall-rollback.timer
+    state: stopped
+
+- name: Save the rules
+  ansible.builtin.copy:
+    src: /run/baseline-firewall-new.nft
+    dest: /etc/nftables.conf
+    remote_src: true
+    mode: "0644"

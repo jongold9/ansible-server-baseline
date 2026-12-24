@@ -1,0 +1,54 @@
+---
+- name: Check the settings
+  ansible.builtin.assert:
+    that:
+      - firewall_ssh_networks | length > 0
+      - firewall_web_access in ['cloudflare', 'any', 'none']
+    fail_msg: Set firewall_ssh_networks, and firewall_web_access to cloudflare, any or none.
+    quiet: true
+
+- name: Get the Cloudflare ranges
+  ansible.builtin.include_tasks: cloudflare.yml
+  when: firewall_web_access == 'cloudflare'
+
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+  register: firewall_package
+
+- name: Skip the rest of a check on a server without nftables
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode and firewall_package is changed
+
+# Only compares: the file is written after the new rules have proved safe.
+- name: Compare the saved rules with the wanted ones
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0644"
+  check_mode: true
+  register: firewall_file
+
+# Loads the saved rules into an empty network namespace, to get them in the format nft prints.
+- name: Read the saved rules
+  ansible.builtin.command: unshare --net sh -c 'nft -f /etc/nftables.conf && nft list table inet baseline'
+  register: firewall_saved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Compare the active rules with the saved ones
+  ansible.builtin.command: nft list table inet baseline
+  register: firewall_active
+  changed_when: firewall_active.rc != 0 or firewall_active.stdout != firewall_saved.stdout
+  failed_when: false
+  check_mode: false
+
+- name: Apply the new rules
+  ansible.builtin.include_tasks: apply.yml
+  when: not ansible_check_mode and (firewall_file is changed or firewall_active is changed)
+
+- name: Load the rules at boot
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    enabled: true

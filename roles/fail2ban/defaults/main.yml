@@ -1,0 +1,6 @@
+---
+fail2ban_max_retry: 5
+fail2ban_find_time: 10m
+fail2ban_ban_time: 1h
+# Addresses that are never banned, such as a bastion host
+fail2ban_ignore_ips: []

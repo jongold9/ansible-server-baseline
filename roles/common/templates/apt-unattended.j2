@@ -1,0 +1,7 @@
+// Managed by Ansible. The stock 50unattended-upgrades limits this to security updates.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+{% if common_auto_reboot_time %}
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ common_auto_reboot_time }}";
+{% endif %}

@@ -1,0 +1,26 @@
+---
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+  register: fail2ban_package
+
+- name: Skip the rest of a check on a server without fail2ban
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode and fail2ban_package is changed
+
+- name: Configure the sshd jail
+  ansible.builtin.template:
+    src: baseline.local.j2
+    dest: /etc/fail2ban/jail.d/baseline.local
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Run fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    enabled: true
+    state: started
+
+# Not at the end of the play: if something fails before that, the restart is lost for good.
+- name: Restart now if the configuration changed
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,104 @@
+---
+- name: Find out who we are logged in as
+  ansible.builtin.command: id -un
+  become: false
+  register: ssh_login_user
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to continue as root
+  ansible.builtin.assert:
+    that: ssh_login_user.stdout != 'root'
+    fail_msg: This role disables root logins. Run bootstrap.yml first, then connect as the admin user.
+    quiet: true
+
+- name: Check that this user has a usable SSH key
+  ansible.builtin.command: ssh-keygen -l -f .ssh/authorized_keys
+  args:
+    chdir: "~{{ ssh_login_user.stdout }}"
+  changed_when: false
+  check_mode: false
+
+# With socket activation, ssh.service creates this directory only when the first client connects,
+# and `sshd -t` fails without it.
+- name: Create the sshd runtime directory
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    mode: "0755"
+
+# Stops here if the configuration was already broken, before anything changes.
+- name: Check the current sshd configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
+  check_mode: false
+
+- name: Remember the current drop-in
+  ansible.builtin.slurp:
+    src: /etc/ssh/sshd_config.d/00-baseline.conf
+  register: ssh_previous
+  failed_when: false
+
+- name: Install the hardening drop-in and check the result
+  block:
+    # sshd keeps the first value it reads. 00- sorts before 50-cloud-init.conf, which may allow passwords.
+    - name: Install the hardening drop-in
+      ansible.builtin.template:
+        src: sshd.conf.j2
+        dest: /etc/ssh/sshd_config.d/00-baseline.conf
+        mode: "0600"
+        validate: sshd -t -f %s
+      register: ssh_config
+
+    - name: Check the complete configuration
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    # Match blocks can override the drop-in, so ask for a client from an unknown address.
+    - name: Read the effective configuration
+      ansible.builtin.command: sshd -T -C user={{ item }},host=client.example.com,addr=192.0.2.1
+      loop:
+        - "{{ ssh_login_user.stdout }}"
+        - root
+      register: ssh_effective
+      changed_when: false
+
+    - name: Check that nothing overrides the hardening
+      ansible.builtin.assert:
+        that:
+          - "'pubkeyauthentication yes' in item.stdout_lines"
+          - "'passwordauthentication no' in item.stdout_lines"
+          - "'kbdinteractiveauthentication no' in item.stdout_lines"
+          - "'permitrootlogin no' in item.stdout_lines"
+        fail_msg: Another sshd configuration file overrides the hardening for {{ item.item }}.
+        quiet: true
+      loop: "{{ ssh_effective.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: not ansible_check_mode
+
+    # On every run: a reload lost by an interrupted run would otherwise never happen.
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded
+      changed_when: ssh_config is changed
+
+  # A file that breaks the configuration must not wait on disk for the next restart of sshd.
+  rescue:
+    - name: Put the previous drop-in back
+      ansible.builtin.copy:
+        content: "{{ ssh_previous.content | b64decode }}"
+        dest: /etc/ssh/sshd_config.d/00-baseline.conf
+        mode: "0600"
+      when: ssh_previous.content is defined
+
+    - name: Remove the new drop-in
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-baseline.conf
+        state: absent
+      when: ssh_previous.content is not defined
+
+    - name: Report the failure
+      ansible.builtin.fail:
+        msg: "The sshd configuration was not changed: {{ ansible_failed_task.name }} failed."

@@ -1,0 +1,35 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible
+{% macro allow(ports, networks) %}
+{% for family, addresses in [('ip', networks | reject('search', ':')), ('ip6', networks | select('search', ':'))] %}
+{% set addresses = addresses | sort | join(', ') %}
+{% if addresses %}
+		{{ family }} saddr { {{ addresses }} } tcp dport { {{ ports }} } accept
+{% endif %}
+{% endfor %}
+{% endmacro %}
+
+# Replace only this table: a full flush would also delete the rules of Docker and fail2ban.
+table inet baseline
+delete table inet baseline
+
+table inet baseline {
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		iif lo accept
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		ct state invalid drop
+		ip6 saddr fe80::/10 udp dport 546 accept comment "DHCPv6 client"
+
+{{ allow('22', firewall_ssh_networks) }}
+{%- if firewall_web_access == 'any' %}
+		tcp dport { 80, 443 } accept
+{% elif firewall_web_access == 'cloudflare' %}
+{{ allow('80, 443', firewall_cloudflare_networks) }}
+{%- endif %}
+{{ allow('9100', firewall_metrics_networks) }}
+{%- raw %}	}
+}
+{% endraw %}

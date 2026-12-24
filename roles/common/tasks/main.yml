@@ -1,0 +1,59 @@
+---
+- name: Check that the admin user will have a key
+  ansible.builtin.assert:
+    that: common_admin_ssh_keys | length > 0
+    fail_msg: Set common_admin_ssh_keys, otherwise nobody could log in.
+    quiet: true
+
+# Checked before anything changes, because the list replaces the keys that work now.
+# ssh-keygen skips lines it cannot read, so every line must give one fingerprint.
+- name: Check that every key is valid
+  ansible.builtin.command:
+    cmd: ssh-keygen -l -f -
+    stdin: "{{ item }}"
+  loop: "{{ common_admin_ssh_keys }}"
+  register: common_key_check
+  changed_when: false
+  check_mode: false
+  failed_when: common_key_check.rc != 0 or common_key_check.stdout_lines | length != item.splitlines() | length
+
+- name: Install packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the timezone
+  ansible.builtin.file:
+    src: /usr/share/zoneinfo/{{ common_timezone }}
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Turn on unattended security updates
+  ansible.builtin.template:
+    src: apt-unattended.j2
+    dest: /etc/apt/apt.conf.d/60baseline-unattended
+    mode: "0644"
+
+- name: Create the admin user
+  ansible.builtin.user:
+    name: "{{ common_admin_user }}"
+    shell: /bin/bash
+
+- name: Allow sudo without a password
+  ansible.builtin.copy:
+    content: "{{ common_admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    dest: /etc/sudoers.d/90-baseline
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Install the admin SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ common_admin_user }}"
+    key: "{{ common_admin_ssh_keys | join('\n') }}"
+    exclusive: true
+
+- name: Configure swap
+  ansible.builtin.include_tasks: swap.yml
+  when: common_swap_size_mb | int > 0

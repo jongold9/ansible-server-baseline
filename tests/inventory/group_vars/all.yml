@@ -1,0 +1,22 @@
+---
+common_admin_user: ops
+common_admin_ssh_keys:
+  - "{{ lookup('ansible.builtin.file', '~/.ssh/id_ed25519.pub') }}"
+common_timezone: Europe/Warsaw
+# Containers share the kernel, and so the swap, of the machine that runs the tests.
+common_swap_size_mb: 0
+common_auto_reboot_time: "04:00"
+
+# .20 runs Ansible, .30 is the attacker for the fail2ban test.
+firewall_ssh_networks:
+  - 198.18.0.20
+  - 198.18.0.30
+  - 2001:db8:18::20
+firewall_metrics_networks:
+  - 198.18.0.40
+# Contains the address of the "edge" container.
+firewall_cloudflare_url: http://localhost:8000/ips.json
+
+fail2ban_max_retry: 3
+fail2ban_ignore_ips:
+  - 198.18.0.20

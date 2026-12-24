@@ -1,0 +1,40 @@
+---
+- name: Download node_exporter
+  ansible.builtin.get_url:
+    url: "https://github.com/prometheus/node_exporter/releases/download/\
+      v{{ monitoring_node_exporter_version }}/{{ monitoring_release }}.tar.gz"
+    dest: /opt/{{ monitoring_release }}.tar.gz
+    checksum: sha256:{{ monitoring_node_exporter_sha256[monitoring_arch] }}
+    mode: "0644"
+  register: monitoring_download
+
+- name: Skip the rest of a check on a server without this version
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode and monitoring_download is changed
+
+- name: Unpack it
+  ansible.builtin.unarchive:
+    src: /opt/{{ monitoring_release }}.tar.gz
+    dest: /opt
+    remote_src: true
+    owner: root
+    group: root
+    creates: /opt/{{ monitoring_release }}/node_exporter
+
+- name: Install the service
+  ansible.builtin.template:
+    src: node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    mode: "0644"
+  notify: Restart node_exporter
+
+- name: Run node_exporter
+  ansible.builtin.systemd_service:
+    name: node_exporter.service
+    daemon_reload: true
+    enabled: true
+    state: started
+
+# Not at the end of the play: if something fails before that, the restart is lost for good.
+- name: Restart now if the configuration changed
+  ansible.builtin.meta: flush_handlers

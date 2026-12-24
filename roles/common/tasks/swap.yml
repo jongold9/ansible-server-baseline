@@ -1,0 +1,35 @@
+---
+- name: List active swap
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: common_swap
+  changed_when: false
+  check_mode: false
+
+- name: Create and enable the swap file
+  when: "'/swapfile' not in common_swap.stdout_lines"
+  block:
+    - name: Allocate the file
+      ansible.builtin.command: fallocate -l {{ common_swap_size_mb }}M /swapfile
+      args:
+        creates: /swapfile
+
+    - name: Close it to other users
+      ansible.builtin.file:
+        path: /swapfile
+        mode: "0600"
+      when: not ansible_check_mode
+
+    - name: Format and enable it
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - mkswap /swapfile
+        - swapon /swapfile
+      changed_when: true
+
+- name: Enable swap at boot
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present

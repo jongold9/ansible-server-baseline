@@ -1,0 +1,39 @@
+# Managed by Ansible
+[Unit]
+Description=Prometheus node_exporter
+After=network.target
+
+[Service]
+ExecStart=/opt/{{ monitoring_release }}/node_exporter
+Restart=on-failure
+DynamicUser=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+# read-only, not yes: hidden mounts would disappear from the filesystem metrics
+ProtectHome=read-only
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Reads the NTP state. It cannot set the clock without a capability.
+SystemCallFilter=adjtimex
+# A blocked call then costs one metric, not the whole process
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+---
+# Addresses are from the documentation ranges (RFC 5737, RFC 3849). Replace them.
+common_admin_user: ops
+common_admin_ssh_keys:
+  - ssh-ed25519 AAAA...replace-me ops@example.com
+common_timezone: Etc/UTC
+common_swap_size_mb: 1024
+
+# Must include the address you connect from.
+firewall_ssh_networks:
+  - 198.51.100.0/24
+  - 2001:db8:100::/48
+# cloudflare, any or none
+firewall_web_access: cloudflare
+# Monitoring servers that may read node_exporter
+firewall_metrics_networks:
+  - 203.0.113.5

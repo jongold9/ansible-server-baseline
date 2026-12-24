@@ -1,0 +1,11 @@
+# Managed by Ansible
+[sshd]
+enabled = true
+backend = systemd
+banaction = nftables
+# Also counts clients that disconnect without logging in: with passwords off, a guess looks like that.
+mode = aggressive
+maxretry = {{ fail2ban_max_retry }}
+findtime = {{ fail2ban_find_time }}
+bantime = {{ fail2ban_ban_time }}
+ignoreip = 127.0.0.1/8 ::1 {{ fail2ban_ignore_ips | join(' ') }}

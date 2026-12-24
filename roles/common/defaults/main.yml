@@ -1,0 +1,15 @@
+---
+common_admin_user: ops
+# Public keys, one per item. Keys missing from this list are removed from the server.
+common_admin_ssh_keys: []
+common_timezone: Etc/UTC
+common_packages:
+  - ca-certificates
+  - curl
+  - htop
+  - tzdata
+  - unattended-upgrades
+# 0 leaves swap alone
+common_swap_size_mb: 1024
+# Kernel updates take effect only after a reboot. Empty means never reboot; "04:00" reboots then if needed.
+common_auto_reboot_time: ""
